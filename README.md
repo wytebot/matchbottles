@@ -20,7 +20,7 @@ Kotlin + Jetpack Compose. No WebView or game engine.
 ## Google sign-in setup
 
 1. In Google Cloud Console, configure the OAuth consent screen.
-2. Create an **Android** OAuth client for package `com.craterush.game` with your SHA-1 (add one each for the debug key, upload key and Play App Signing key).
+2. Create an **Android** OAuth client for package `com.matchbottles.game` with your SHA-1 (add one each for the debug key, upload key and Play App Signing key).
 3. Create a **Web application** OAuth client and copy its client ID.
 4. Add `GOOGLE_WEB_CLIENT_ID=<web client id>` to `gradle.properties`.
 

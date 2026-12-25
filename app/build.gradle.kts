@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.craterush.game"
+    namespace = "com.matchbottles.game"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.craterush.game"
+        applicationId = "com.matchbottles.game"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
