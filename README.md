@@ -66,7 +66,7 @@ Multiplayer is pass-and-play for two players on one phone. Online and LAN play a
 
 - `minSdk 24` is required by the current Google Mobile Ads SDK.
 - Google Mobile Ads SDK: `25.6.0`.
-- `compileSdk 35`, Java 17, Kotlin 2.0.21, AGP 8.7.3.
+- `compileSdk 35`, Java 17, Kotlin 2.3.0, AGP 8.7.3.
 - Debug builds use Google's test ad units. Never test live ads by repeatedly clicking them.
 
 ## Verification
