@@ -9,6 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Remove old CrateRush sources
+        run: |
+          test -f app/src/main/java/com/matchbottles/game/MainActivity.kt || { echo "::error::New sources missing: upload app/src/main/java/com/matchbottles from MatchBottles.zip"; exit 1; }
+          rm -rf app/src/main/java/com/craterush
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
