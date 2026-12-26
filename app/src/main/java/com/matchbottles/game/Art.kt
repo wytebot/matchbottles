@@ -84,7 +84,7 @@ internal fun TrickBadge(trick: Challenge, size: Dp = 14.dp) {
         val s = this.size.minDimension
         val line = s * 0.12f
         fun p(x: Float, y: Float) = Offset(s * x, s * y)
-        fun stroke(color: Color, vararg points: Offset) = points.toList().zipWithNext { a, b -> drawLine(color, a, b, line, StrokeCap.Round) }
+        fun stroke(color: Color, points: List<Offset>) = points.zipWithNext { a, b -> drawLine(color, a, b, line, StrokeCap.Round) }
         fun arc(color: Color, start: Float, sweep: Float) = drawArc(color, start, sweep, false, p(0.14f, 0.14f), Size(s * 0.72f, s * 0.72f), style = Stroke(line, cap = StrokeCap.Round))
         when (trick) {
             Challenge.FROZEN -> repeat(3) { i ->
@@ -100,29 +100,29 @@ internal fun TrickBadge(trick: Challenge, size: Dp = 14.dp) {
             Challenge.SNEAKY -> {
                 val c = Color(0xFFC79BFF)
                 arc(c, 200f, 140f); arc(c, 20f, 140f)
-                stroke(c, p(0.86f, 0.16f), p(0.84f, 0.40f), p(0.60f, 0.38f))
-                stroke(c, p(0.14f, 0.84f), p(0.16f, 0.60f), p(0.40f, 0.62f))
+                stroke(c, listOf(p(0.86f, 0.16f), p(0.84f, 0.40f), p(0.60f, 0.38f)))
+                stroke(c, listOf(p(0.14f, 0.84f), p(0.16f, 0.60f), p(0.40f, 0.62f)))
             }
             Challenge.FOG -> listOf(0.28f, 0.52f, 0.76f).forEachIndexed { i, y ->
                 val shift = if (i == 1) 0.14f else 0f
-                stroke(Color(0xFFD6E4EE), p(0.08f + shift, y), p(0.78f + shift, y))
+                stroke(Color(0xFFD6E4EE), listOf(p(0.08f + shift, y), p(0.78f + shift, y)))
             }
             Challenge.MIRROR -> {
                 val c = Color(0xFFA9DCFF)
-                stroke(c, p(0.5f, 0.08f), p(0.5f, 0.92f))
-                stroke(c, p(0.34f, 0.26f), p(0.08f, 0.5f), p(0.34f, 0.74f), p(0.34f, 0.26f))
-                stroke(c, p(0.66f, 0.26f), p(0.92f, 0.5f), p(0.66f, 0.74f), p(0.66f, 0.26f))
+                stroke(c, listOf(p(0.5f, 0.08f), p(0.5f, 0.92f)))
+                stroke(c, listOf(p(0.34f, 0.26f), p(0.08f, 0.5f), p(0.34f, 0.74f), p(0.34f, 0.26f)))
+                stroke(c, listOf(p(0.66f, 0.26f), p(0.92f, 0.5f), p(0.66f, 0.74f), p(0.66f, 0.26f)))
             }
             Challenge.ECHO -> {
                 val c = Color(0xFF8CE0B0)
                 arc(c, 180f, 260f)
-                stroke(c, p(0.02f, 0.34f), p(0.14f, 0.52f), p(0.34f, 0.40f))
+                stroke(c, listOf(p(0.02f, 0.34f), p(0.14f, 0.52f), p(0.34f, 0.40f)))
             }
             Challenge.DOUBLE -> {
                 val c = Color(0xFFFFD43B)
-                stroke(c, p(0.04f, 0.40f), p(0.34f, 0.72f))
-                stroke(c, p(0.34f, 0.40f), p(0.04f, 0.72f))
-                stroke(c, p(0.56f, 0.30f), p(0.76f, 0.22f), p(0.94f, 0.34f), p(0.56f, 0.80f), p(0.96f, 0.80f))
+                stroke(c, listOf(p(0.04f, 0.40f), p(0.34f, 0.72f)))
+                stroke(c, listOf(p(0.34f, 0.40f), p(0.04f, 0.72f)))
+                stroke(c, listOf(p(0.56f, 0.30f), p(0.76f, 0.22f), p(0.94f, 0.34f), p(0.56f, 0.80f), p(0.96f, 0.80f)))
             }
             Challenge.TREMOR -> drawPath(Path().apply {
                 moveTo(s * 0.58f, 0f); lineTo(s * 0.18f, s * 0.58f); lineTo(s * 0.46f, s * 0.58f)
