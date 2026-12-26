@@ -7,7 +7,7 @@ enum class Challenge(val title: String, val rule: String) {
     MYSTERY("❓ Mystery", "Two bottles hide what they are."),
     SNEAKY("🌀 Sneaky", "Every 5th swap, two misplaced bottles trade places."),
     FOG("🌫 Fog", "Bottles you haven't touched hide their colour."),
-    MIRROR("🪞 Mirror", "Each swap also swaps the mirror-image slots across the middle."),
+    MIRROR("🪞 Mirror", "Every 3rd swap also swaps the mirror-image slots across the middle."),
     ECHO("↩ Echo", "Every 6th swap is undone. It still counts as a move."),
     DOUBLE("✖2 Double cost", "Each swap counts as two moves."),
     TREMOR("⚡ Tremor", "Every 15 seconds, one correct bottle is knocked out of place.")
@@ -16,6 +16,8 @@ enum class Challenge(val title: String, val rule: String) {
 const val FROZEN_SWAPS = 3
 const val SNEAKY_EVERY = 5
 const val ECHO_EVERY = 6
+// Mirroring every swap only ever moves slots in pairs, so most orders could never be reached.
+const val MIRROR_EVERY = 3
 const val TREMOR_EVERY = 15
 
 // MOVE_LIMIT and SNEAKY are never combined: random swaps could make the limit unfair.

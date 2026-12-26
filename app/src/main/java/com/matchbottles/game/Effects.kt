@@ -3,6 +3,9 @@ package com.matchbottles.game
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -60,4 +63,16 @@ fun Confetti(modifier: Modifier = Modifier) {
             drawRect(colors[i % colors.size].copy(alpha = 1f - t * t), position, Size(14f, 22f))
         }
     }
+}
+
+/** The hint button: it breathes and gives a little wiggle every few seconds to catch the eye. */
+@Composable
+fun HintButton(text: String, onClick: () -> Unit, enabled: Boolean) {
+    val loop = if (enabled && !LocalReduceMotion.current) rememberInfiniteTransition(label = "hint").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "hint") else null
+    GameButton(text, onClick, Modifier.fillMaxWidth().padding(bottom = 6.dp).graphicsLayer {
+        val t = loop?.value ?: return@graphicsLayer
+        val scale = 1f + 0.03f * sin(t * 4 * PI).toFloat()
+        scaleX = scale; scaleY = scale
+        if (t < 0.25f) rotationZ = 2f * sin(t * 24 * PI).toFloat()
+    }, color = Color(0xFFFFE27A), enabled = enabled)
 }

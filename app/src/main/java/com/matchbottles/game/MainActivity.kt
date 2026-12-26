@@ -133,9 +133,9 @@ private fun MatchBottlesApp() {
     BackgroundMusic(context as ComponentActivity, music && page != Page.SPLASH)
     var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
-    // Low-memory phones start with reduced motion; the setting can change it either way.
+    // Animations are on unless the player turns them off in Settings.
     var reduceMotion by remember {
-        mutableStateOf(prefs.getBoolean("reduce_motion", (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice))
+        mutableStateOf(prefs.getBoolean("reduce_motion", false))
     }
     var timerEnabled by remember { mutableStateOf(prefs.getBoolean("timer", true)) }
     var difficulty by remember { mutableStateOf(Difficulty.values().getOrElse(prefs.getInt("difficulty", 0)) { Difficulty.EASY }) }
@@ -148,6 +148,9 @@ private fun MatchBottlesApp() {
     var showHandoff by remember { mutableStateOf(false) }
     var showPause by remember { mutableStateOf(false) }
     var showUnlock by remember { mutableStateOf(false) }
+    var watchingAd by remember { mutableStateOf(false) }
+    // Multiplayer and race turns each get their own free hint.
+    var turnHintUsed by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var timedOut by remember { mutableStateOf(false) }
@@ -226,7 +229,7 @@ private fun MatchBottlesApp() {
     fun startRound(unlockedByAd: Boolean = false) {
         started = false; finished = false; timedOut = false; showPause = false
         advancing = false; showIntro = false; scope.launch { slide.snapTo(0f) }
-        elapsed = 0; moves = 0; selected = -1; suggestionUsed = false
+        elapsed = 0; moves = 0; selected = -1; suggestionUsed = false; turnHintUsed = false
         target = emptyList(); arrangement = emptyList(); frozenId = -1; hidden = emptySet()
         page = Page.GAME
         if (!multiplayer && !raceActive && !unlockedByAd && needsRewardedAd(level)) { showUnlock = true; return }
@@ -436,8 +439,8 @@ private fun MatchBottlesApp() {
         arrangement = list.toList(); sneakyPair = Pair(a, b); sneakyTick++
         feedback = "Tremor! A bottle got knocked out of place"
     }
-    LaunchedEffect(started, showPause, showIntro, advancing, elapsed) {
-        if (started && !showPause && !showIntro && !advancing) {
+    LaunchedEffect(started, showPause, showIntro, advancing, elapsed, watchingAd) {
+        if (started && !showPause && !showIntro && !advancing && !watchingAd) {
             delay(1000); elapsed++
             if (Challenge.TREMOR in challenges && elapsed % TREMOR_EVERY == 0) tremor()
             if (timerEnabled && elapsed >= spec.seconds * cartons) {
@@ -483,41 +486,8 @@ private fun MatchBottlesApp() {
         if (page == Page.GAME && started) showPause = true else if (page == Page.HOWTO) page = Page.SETTINGS else { if (roomHost != null || roomGuest != null) leaveRoom(); page = Page.HOME }
     }
 
-    fun swap(from: Int, to: Int) {
-        if (!started || advancing || from !in arrangement.indices || to !in arrangement.indices) return
-        if (from == frozenSlot || to == frozenSlot) { selected = -1; feedback = "That bottle is still frozen"; play(Sfx.ICE); return }
-            val list = arrangement.toMutableList()
-            list[from] = arrangement[to]; list[to] = arrangement[from]
-            // Fog: touching a bottle reveals it.
-            hidden = hidden - setOf(arrangement[from], arrangement[to])
-            val before = arrangement
-            arrangement = list.toList(); selected = -1; moves += if (Challenge.DOUBLE in challenges) 2 else 1
-            if (Challenge.ECHO in challenges && moves % ECHO_EVERY == 0) {
-                // Echo: this swap is undone. It still counts as a move.
-                list.clear(); list.addAll(before); arrangement = before
-                sneakyPair = Pair(from, to); sneakyTick++
-            } else if (Challenge.MIRROR in challenges) {
-                // Mirror: the slots opposite this swap's slots trade places too, unless that touches the same slots.
-                val mf = list.size - 1 - from
-                val mt = list.size - 1 - to
-                val clash = setOf(mf, mt).any { it == from || it == to }
-                if (!clash && mf != mt && mf != frozenSlot && mt != frozenSlot) {
-                    val held = list[mf]; list[mf] = list[mt]; list[mt] = held
-                    arrangement = list.toList(); sneakyPair = Pair(mf, mt); sneakyTick++
-                }
-            }
-            var shifted = false
-            if (Challenge.SNEAKY in challenges && moves % SNEAKY_EVERY == 0 && list != target) {
-                val wrong = list.indices.filter { list[it] != target[it] && !(moves < FROZEN_SWAPS && list[it] == frozenId) }.shuffled()
-                // Never let the trick finish the puzzle or place a bottle for the player.
-                val pair = wrong.flatMap { a -> wrong.map { b -> a to b } }.firstOrNull { (a, b) -> a != b && list[b] != target[a] && list[a] != target[b] }
-                if (pair != null) {
-                    val (a, b) = pair
-                    val held = list[a]; list[a] = list[b]; list[b] = held
-                    arrangement = list.toList(); shifted = true
-                    sneakyPair = a to b; sneakyTick++
-                }
-            }
+    // Scores the board after bottles have moved, whether by a swap or by a hint.
+    fun finishMove(list: List<Int>, shifted: Boolean) {
             val now = list.indices.count { list[it] == target[it] }
             // The chime climbs as more bottles land in the right place.
             if (now > correct) play(Sfx.MATCH, 0.9f + 0.5f * now / list.size) else play(Sfx.PLACE, if (now < correct) 0.75f else 1f)
@@ -547,6 +517,83 @@ private fun MatchBottlesApp() {
             } else {
                 feedback = if (shifted) "Sneaky! Two bottles traded places · $now correct" else "$now correct · ${list.size - now} to fix"
             }
+    }
+    // One free hint per level (per turn in multiplayer). After that one rewarded video gives 2 hints. Pro never watches.
+    var levelHintUsed by remember(level) { mutableStateOf(prefs.getBoolean("hint_free_$level", false)) }
+    var hintBank by remember { mutableIntStateOf(prefs.getInt("hint_bank", 0)) }
+    fun freeHintReady() = if (multiplayer || raceActive) !turnHintUsed else !levelHintUsed
+    fun setHintBank(n: Int) { hintBank = n; prefs.putInt("hint_bank", n) }
+    // The slot a hint can fill next, preferring one that fixes exactly one bottle. -1 when ice blocks every choice.
+    fun hintSlot(): Int {
+        val open = arrangement.indices.filter { arrangement[it] != target[it] && it != frozenSlot && arrangement.indexOf(target[it]) != frozenSlot }
+        return open.firstOrNull { arrangement[it] != target[arrangement.indexOf(target[it])] } ?: open.firstOrNull() ?: -1
+    }
+    fun placeHint() {
+        if (!started || advancing) return
+        val to = hintSlot()
+        if (to < 0) return
+        val from = arrangement.indexOf(target[to])
+        val list = arrangement.toMutableList()
+        list[to] = arrangement[from]; list[from] = arrangement[to]
+        hidden = hidden - setOf(list[to], list[from])
+        selected = -1; sneakyPair = null; arrangement = list.toList()
+        finishMove(list, false)
+    }
+    fun useHint() {
+        if (!started || advancing || watchingAd) return
+        if (hintSlot() < 0) { feedback = "No hint until the ice breaks"; return }
+        if (pro) placeHint()
+        else if (freeHintReady()) {
+            if (multiplayer || raceActive) turnHintUsed = true else { levelHintUsed = true; prefs.putBoolean("hint_free_$level", true) }
+            placeHint()
+        }
+        else if (hintBank > 0) { setHintBank(hintBank - 1); placeHint() }
+        else {
+            // The level clock waits while the video is on screen. A race clock keeps running.
+            watchingAd = true
+            ads.showRewarded(context as Activity,
+                // One of the two hints is used straight away; the other is saved.
+                onReward = { if (started && !advancing && hintSlot() >= 0) { setHintBank(hintBank + 1); placeHint() } else setHintBank(hintBank + 2) },
+                onUnavailable = { watchingAd = false; Toast.makeText(context, "Rewarded video is loading. Please try again shortly.", Toast.LENGTH_LONG).show() },
+                onClosed = { watchingAd = false })
+        }
+    }
+    fun swap(from: Int, to: Int) {
+        if (!started || advancing || from !in arrangement.indices || to !in arrangement.indices) return
+        if (from == frozenSlot || to == frozenSlot) { selected = -1; feedback = "That bottle is still frozen"; play(Sfx.ICE); return }
+            val list = arrangement.toMutableList()
+            list[from] = arrangement[to]; list[to] = arrangement[from]
+            // Fog: touching a bottle reveals it.
+            hidden = hidden - setOf(arrangement[from], arrangement[to])
+            val before = arrangement
+            arrangement = list.toList(); selected = -1; moves += if (Challenge.DOUBLE in challenges) 2 else 1
+            if (Challenge.ECHO in challenges && moves % ECHO_EVERY == 0) {
+                // Echo: this swap is undone. It still counts as a move.
+                list.clear(); list.addAll(before); arrangement = before
+                sneakyPair = Pair(from, to); sneakyTick++
+            } else if (Challenge.MIRROR in challenges && moves % MIRROR_EVERY == 0) {
+                // Mirror: the slots opposite this swap's slots trade places too, unless that touches the same slots.
+                val mf = list.size - 1 - from
+                val mt = list.size - 1 - to
+                val clash = setOf(mf, mt).any { it == from || it == to }
+                if (!clash && mf != mt && mf != frozenSlot && mt != frozenSlot) {
+                    val held = list[mf]; list[mf] = list[mt]; list[mt] = held
+                    arrangement = list.toList(); sneakyPair = Pair(mf, mt); sneakyTick++
+                }
+            }
+            var shifted = false
+            if (Challenge.SNEAKY in challenges && moves % SNEAKY_EVERY == 0 && list != target) {
+                val wrong = list.indices.filter { list[it] != target[it] && !(moves < FROZEN_SWAPS && list[it] == frozenId) }.shuffled()
+                // Never let the trick finish the puzzle or place a bottle for the player.
+                val pair = wrong.flatMap { a -> wrong.map { b -> a to b } }.firstOrNull { (a, b) -> a != b && list[b] != target[a] && list[a] != target[b] }
+                if (pair != null) {
+                    val (a, b) = pair
+                    val held = list[a]; list[a] = list[b]; list[b] = held
+                    arrangement = list.toList(); shifted = true
+                    sneakyPair = a to b; sneakyTick++
+                }
+            }
+            finishMove(list, shifted)
     }
     fun pick(index: Int) {
         if (!started || advancing) return
@@ -596,7 +643,7 @@ private fun MatchBottlesApp() {
                     Page.GAME -> GameScreen(if (multiplayer) "PLAYER $player" else "LEVEL $level", spec, bottleType, difficulty, multiplayer, arrangement, target, selected, started, finished, timedOut,
                         if (timerEnabled) (spec.seconds * cartons - elapsed).coerceAtLeast(0) else elapsed, if (timerEnabled) (spec.seconds * cartons - elapsed).toFloat() / (spec.seconds * cartons) else -1f, moves, correct, feedback,
                         onBack = { if (started) showPause = true else page = Page.HOME },
-                        onPick = { pick(it) }, onSwap = { from, to -> swap(from, to) }, haptics = haptics, challenges = challenges, frozenSlot = frozenSlot, hidden = hidden, limit = limit, palette = palette, carton = carton, cartons = cartons, advancing = advancing, cracked = cracked, slide = { slide.value }, sneaky = sneakyPair, sneakyTick = sneakyTick, rival = raceLine(), nextLabel = if (raceActive && level >= raceTarget) "WAITING FOR RESULTS" else "NEXT LEVEL  →",
+                        onPick = { pick(it) }, onSwap = { from, to -> swap(from, to) }, haptics = haptics, challenges = challenges, frozenSlot = frozenSlot, hidden = hidden, limit = limit, palette = palette, carton = carton, cartons = cartons, advancing = advancing, cracked = cracked, slide = { slide.value }, sneaky = sneakyPair, sneakyTick = sneakyTick, rival = raceLine(), hintLabel = if (pro) "💡 HINT" else if (freeHintReady()) "💡 HINT · FREE" else if (hintBank > 0) "💡 HINT · $hintBank LEFT" else "💡 WATCH AD · 2 HINTS", onHint = { useHint() }, nextLabel = if (raceActive && level >= raceTarget) "WAITING FOR RESULTS" else "NEXT LEVEL  →",
                         onSuggest = { if (!suggestionUsed) { arrangement = target.shuffled(Random(level * 4411L + 17)).let { if (it == target) it.reversed() else it }; suggestionUsed = true; selected = -1; feedback = "Starting order ready. Solution still hidden" } else feedback = "Suggestion already used this round" },
                         onReset = { startRound(unlockedByAd = true) },
                         onPause = { showPause = true },
@@ -784,7 +831,7 @@ private fun MatchBottlesApp() {
 }
 @Composable private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) { Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(title, color = Color.White, fontWeight = FontWeight.SemiBold); Text(subtitle, color = Color.LightGray, fontSize = 11.sp) }; Switch(checked, onCheckedChange = onChange) } }
 
-@Composable private fun GameScreen(title: String, spec: LevelSpec, type: BottleType, difficulty: Difficulty, multiplayer: Boolean, arrangement: List<Int>, target: List<Int>, selected: Int, started: Boolean, finished: Boolean, timedOut: Boolean, time: Int, timeLeft: Float, moves: Int, correct: Int, feedback: String, onBack: () -> Unit, onPick: (Int) -> Unit, onSwap: (Int, Int) -> Unit, haptics: Boolean, challenges: Set<Challenge>, frozenSlot: Int, hidden: Set<Int>, limit: Int, palette: List<Int>, carton: Int, cartons: Int, advancing: Boolean, cracked: List<List<Int>>, slide: () -> Float, sneaky: Pair<Int, Int>?, sneakyTick: Int, rival: String?, nextLabel: String, onSuggest: () -> Unit, onReset: () -> Unit, onPause: () -> Unit, onNext: () -> Unit, onHome: () -> Unit) {
+@Composable private fun GameScreen(title: String, spec: LevelSpec, type: BottleType, difficulty: Difficulty, multiplayer: Boolean, arrangement: List<Int>, target: List<Int>, selected: Int, started: Boolean, finished: Boolean, timedOut: Boolean, time: Int, timeLeft: Float, moves: Int, correct: Int, feedback: String, onBack: () -> Unit, onPick: (Int) -> Unit, onSwap: (Int, Int) -> Unit, haptics: Boolean, challenges: Set<Challenge>, frozenSlot: Int, hidden: Set<Int>, limit: Int, palette: List<Int>, carton: Int, cartons: Int, advancing: Boolean, cracked: List<List<Int>>, slide: () -> Float, sneaky: Pair<Int, Int>?, sneakyTick: Int, rival: String?, hintLabel: String, onHint: () -> Unit, nextLabel: String, onSuggest: () -> Unit, onReset: () -> Unit, onPause: () -> Unit, onNext: () -> Unit, onHome: () -> Unit) {
     // Which cracked carton is being looked at; -1 is the one in play.
     var viewing by remember(carton, cracked.size) { mutableIntStateOf(-1) }
     val shown = if (viewing in cracked.indices) viewing else carton
@@ -807,6 +854,7 @@ private fun MatchBottlesApp() {
             challenges.forEach {
                 val label = when (it) {
                     Challenge.SNEAKY -> "🌀 Swap in ${SNEAKY_EVERY - moves % SNEAKY_EVERY}"
+                    Challenge.MIRROR -> "🪞 Mirror in ${MIRROR_EVERY - moves % MIRROR_EVERY}"
                     Challenge.FROZEN -> if (moves < FROZEN_SWAPS) "🧊 ${FROZEN_SWAPS - moves}" else "🧊 Thawed"
                     Challenge.MOVE_LIMIT -> "🎯 ${limit - moves}"
                     else -> it.title
@@ -852,13 +900,16 @@ private fun MatchBottlesApp() {
           }
           if (rival != null) Text(rival, color = Color(0xFFA9DCFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
           Text(if (finished) "✨ CARTON OPENED ✨" else feedback, color = if (finished) Green else Color.LightGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+          if (!finished) HintButton(hintLabel, onHint, started && !advancing && shown == carton)
           if (!multiplayer) {
             if (finished) {
                 GameButton(nextLabel, onNext, Modifier.fillMaxWidth(), color = Green)
                 TextButton(onClick = onHome, modifier = Modifier.fillMaxWidth()) { Text("BACK TO HOME", color = Color.White) }
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else {
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GameButton(if (timedOut) "TRY AGAIN" else "RESET", onReset, Modifier.weight(1f), color = Cream, enabled = (started && shown == carton) || timedOut)
                 GameButton("SUGGEST", onSuggest, Modifier.weight(1.3f), enabled = started && !advancing && shown == carton && Challenge.FROZEN !in challenges)
+              }
             }
           }
         }

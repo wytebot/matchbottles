@@ -6,11 +6,11 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
-/** Quiet looping tune. It plays only while [enabled] is true and the app is in front. */
+/** Looping background tune. It plays only while [enabled] is true and the app is in front. */
 @Composable
 fun BackgroundMusic(activity: ComponentActivity, enabled: Boolean) {
     val player = remember(activity) {
-        MediaPlayer.create(activity, R.raw.music_loop)?.apply { isLooping = true; setVolume(0.25f, 0.25f) }
+        MediaPlayer.create(activity, R.raw.music_loop)?.apply { isLooping = true; setVolume(0.6f, 0.6f) }
     }
     var resumed by remember { mutableStateOf(false) }
     DisposableEffect(activity) {

@@ -46,7 +46,7 @@ class AdsManager(private val context: Context) {
             })
     }
 
-    fun showRewarded(activity: Activity, onReward: () -> Unit, onUnavailable: () -> Unit) {
+    fun showRewarded(activity: Activity, onReward: () -> Unit, onUnavailable: () -> Unit, onClosed: () -> Unit = {}) {
         val ad = rewardedAd
         if (ad == null) {
             loadRewarded()
@@ -56,9 +56,9 @@ class AdsManager(private val context: Context) {
         rewardedAd = null
         var earned = false
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { loadRewarded() }
+            override fun onAdDismissedFullScreenContent() { loadRewarded(); onClosed() }
             override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
-                loadRewarded()
+                loadRewarded(); onClosed()
             }
         }
         ad.show(activity) {
