@@ -12,6 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -52,14 +56,19 @@ fun Burst(trigger: Int, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Compact trick label. Tap it to read the rule. */
+/** Compact trick label. Tap it to read the rule in a popup, so the layout never changes. */
 @Composable
 fun TrickPill(label: String, rule: String) {
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.background(Color(0xCC0B2347), shape).border(1.dp, Color(0xFFFFB02E), shape).clickable { open = !open }.padding(horizontal = 12.dp, vertical = 5.dp)) {
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
-        if (open) Text(rule, color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.widthIn(max = 240.dp))
+    val belowPill = with(LocalDensity.current) { 34.dp.roundToPx() }
+    Box {
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.background(Color(0xCC0B2347), shape).border(1.dp, Color(0xFFFFB02E), shape).clickable { open = !open }.padding(horizontal = 12.dp, vertical = 5.dp))
+        if (open) Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, belowPill), onDismissRequest = { open = false }) {
+            Text(rule, color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.widthIn(max = 240.dp).background(Color(0xEE0B2347), RoundedCornerShape(10.dp)).padding(8.dp))
+        }
     }
 }
 
