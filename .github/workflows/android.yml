@@ -54,14 +54,14 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/upload-key.jks"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           echo "RELEASE_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-      - name: Build signed App Bundle
+      - name: Build signed App Bundle and APK
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           ORG_GRADLE_PROJECT_GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle :app:bundleRelease --no-daemon --stacktrace
+        run: gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
       - name: Delete keystore from the runner
         if: always()
         run: rm -f "$RUNNER_TEMP/upload-key.jks"
@@ -69,4 +69,9 @@ jobs:
         with:
           name: MatchBottles-release-aab
           path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MatchBottles-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

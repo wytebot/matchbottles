@@ -1,6 +1,9 @@
 package com.matchbottles.game
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -42,15 +45,24 @@ private fun Modifier.setupBackground() = background(
 @Composable
 internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty: Difficulty, bottleType: BottleType, multiplayer: Boolean, onDifficulty: (Difficulty) -> Unit, onBottles: (BottleType) -> Unit, onMultiplayer: (Boolean) -> Unit, onStart: () -> Unit, onLevels: () -> Unit, onSettings: () -> Unit) {
     Box(Modifier.fillMaxSize().setupBackground()) {
+        // One slow loop drives all the water: swells sway, bubbles rise and fade in and out.
+        val drift = if (LocalReduceMotion.current) 0f else rememberInfiniteTransition(label = "water").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart), label = "drift"
+        ).value
         Canvas(Modifier.fillMaxSize()) {
-            // Soft water swells and bubbles behind the controls.
             val w = size.width
             val h = size.height
-            listOf(Triple(0.0f, 0.93f, 0.28f), Triple(1.0f, 0.95f, 0.30f), Triple(0.5f, 1.08f, 0.42f)).forEach { (x, y, r) ->
-                drawCircle(Color(0x3348D6B0), w * r, Offset(w * x, h * y))
+            val phase = drift * 2f * PI.toFloat()
+            // Soft water swells behind the controls, swaying gently side to side.
+            listOf(Triple(0.0f, 0.93f, 0.28f), Triple(1.0f, 0.95f, 0.30f), Triple(0.5f, 1.08f, 0.42f)).forEachIndexed { i, (x, y, r) ->
+                drawCircle(Color(0x3348D6B0), w * r, Offset(w * (x + 0.03f * sin(phase + i * 2.1f)), h * y))
             }
+            // Small bubbles rise, loop from the bottom again, and fade at both ends of their path.
             listOf(0.04f to 0.55f, 0.96f to 0.37f, 0.93f to 0.62f, 0.07f to 0.73f, 0.97f to 0.80f, 0.03f to 0.30f).forEachIndexed { i, (x, y) ->
-                drawCircle(Color(0x447FD8FF), (4 + i % 3 * 3).dp.toPx(), Offset(w * x, h * y))
+                val frac = ((y - drift) % 1f + 1f) % 1f
+                val fade = sin(frac * PI.toFloat())
+                val sway = 0.012f * sin(phase * 2f + i)
+                drawCircle(Color(0x7FD8FF).copy(alpha = 0.27f * fade), (4 + i % 3 * 3).dp.toPx(), Offset(w * (x + sway), h * frac))
             }
         }
         Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)) {
@@ -58,9 +70,9 @@ internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty:
             Section("PLAYERS", Icons.Default.Person) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Option("Single player", Icons.Default.Person, null, !multiplayer, Orange) { onMultiplayer(false) }
-                    Option("Multiplayer", Icons.Default.Groups, null, multiplayer, Orange) { onMultiplayer(true) }
+                    Option("Friends", Icons.Default.Groups, null, multiplayer, Orange) { onMultiplayer(true) }
                 }
-                if (multiplayer) Text("2 players take turns on this phone", color = Sky, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                if (multiplayer) Text("Race a friend over Wi-Fi or a hotspot", color = Sky, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
             Section("DIFFICULTY", Icons.Default.BarChart) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,7 +93,7 @@ internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty:
                     remember(bottleType) { pickPalette(bottleType, 5) }.forEach { Bottle(it, bottleType) }
                 }
             }
-            PlayButton(if (multiplayer) "START MATCH" else "PLAY LEVEL $unlocked", onStart)
+            PlayButton(if (multiplayer) "RACE A FRIEND" else "PLAY LEVEL $unlocked", onStart)
             val pill = RoundedCornerShape(18.dp)
             Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp).clip(pill).background(Navy).border(2.dp, Color(0xFF35C8F0), pill).clickable(role = Role.Button, onClick = onLevels), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Layers, null, tint = Sky)

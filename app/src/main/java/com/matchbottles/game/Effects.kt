@@ -46,7 +46,8 @@ fun Modifier.shake(active: Boolean): Modifier = composed {
 @Composable
 fun Confetti(modifier: Modifier = Modifier) {
     val progress = remember { Animatable(0f) }
-    val pieces = remember { List(70) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat()) } }
+    val reduce = LocalReduceMotion.current
+    val pieces = remember(reduce) { List(if (reduce) 20 else 70) { Triple(Random.nextFloat(), Random.nextFloat(), Random.nextFloat()) } }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(1800, easing = LinearEasing)) }
     val colors = listOf(Color(0xFFFFA342), Color(0xFF32C786), Color(0xFFF5F0E7), Color(0xFFEF6964))
     Canvas(modifier) {

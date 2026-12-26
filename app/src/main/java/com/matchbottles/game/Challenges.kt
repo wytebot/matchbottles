@@ -5,11 +5,18 @@ enum class Challenge(val title: String, val rule: String) {
     FROZEN("🧊 Frozen", "One bottle can't move for your first 3 swaps."),
     MOVE_LIMIT("🎯 Move limit", "Solve it before you run out of swaps."),
     MYSTERY("❓ Mystery", "Two bottles hide what they are."),
-    SNEAKY("🌀 Sneaky", "Every 5th swap, two misplaced bottles trade places.")
+    SNEAKY("🌀 Sneaky", "Every 5th swap, two misplaced bottles trade places."),
+    FOG("🌫 Fog", "Bottles you haven't touched hide their colour."),
+    MIRROR("🪞 Mirror", "Each swap also swaps the mirror-image slots across the middle."),
+    ECHO("↩ Echo", "Every 6th swap is undone. It still counts as a move."),
+    DOUBLE("✖2 Double cost", "Each swap counts as two moves."),
+    TREMOR("⚡ Tremor", "Every 15 seconds, one correct bottle is knocked out of place.")
 }
 
 const val FROZEN_SWAPS = 3
 const val SNEAKY_EVERY = 5
+const val ECHO_EVERY = 6
+const val TREMOR_EVERY = 15
 
 // MOVE_LIMIT and SNEAKY are never combined: random swaps could make the limit unfair.
 private val pairs = listOf(
@@ -24,9 +31,17 @@ private val triples = listOf(
     setOf(Challenge.FROZEN, Challenge.MYSTERY, Challenge.SNEAKY)
 )
 
-/** Levels 1-10 are classic. Each new trick then gets its own stretch before they mix. */
+/**
+ * Levels 1-5 are classic. Levels 6-10 each introduce one new trick.
+ * From level 11, the original tricks join in, one stretch at a time, before they mix.
+ */
 fun challengesFor(level: Int): Set<Challenge> = when {
-    level <= 10 -> emptySet()
+    level <= 5 -> emptySet()
+    level == 6 -> setOf(Challenge.FOG)
+    level == 7 -> setOf(Challenge.MIRROR)
+    level == 8 -> setOf(Challenge.ECHO)
+    level == 9 -> setOf(Challenge.DOUBLE)
+    level == 10 -> setOf(Challenge.TREMOR)
     level <= 30 -> setOf(Challenge.FROZEN)
     level <= 60 -> setOf(Challenge.MOVE_LIMIT)
     level <= 100 -> setOf(Challenge.MYSTERY)

@@ -82,9 +82,18 @@ Before going live: confirm with Flutterwave that your account is approved for di
 
 Known limit: the subscription is tied to the install. After a reinstall or a new phone, Pro does not carry over and renewal cannot be cancelled in the app; cancel it by setting `autoRenew` to `false` and `nextAttempt` to `null` on their `billing_sub` document in Firestore.
 
-### 3. Multiplayer
+### 3. Race rooms over Wi-Fi or a hotspot
 
-Multiplayer is pass-and-play for two players on one phone. Online and LAN play are not implemented.
+A room lets up to five friends race the same levels. No server or internet is needed: everyone is on the same Wi-Fi, or one phone turns on a hotspot and the others join it.
+
+- The host taps Friends, Create a room, sets the rules (race to level 10, 20, 30 or 50, difficulty and bottles), enters a name and taps Create room.
+- The room shows a six-character code. Share it with the Share button, or read it out. Friends tap Friends, Join a room, enter their name and the code, and tap Find room. If the room is not found, they type the host's address (shown on the host's screen).
+- Joining is open until the host taps START RACE. After that the room is locked and nobody new can join.
+- Everyone sees a 3, 2, 1 countdown and starts together. Each level is the same puzzle for every player.
+- The race clock shows minutes, seconds and milliseconds. The first player to reach the target level wins. The results page then shows every player's position, with medals, and the race ends for everyone.
+- The host can cancel the room at any time. Leaving or a dropped connection ends the room for that player; the rest of the room carries on until the host closes it.
+- Port 47800 must be free on the host's phone, and the app needs local network access.
+- Online play over the internet is not implemented.
 
 ## Technical notes
 

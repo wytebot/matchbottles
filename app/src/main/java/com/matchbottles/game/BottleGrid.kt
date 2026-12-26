@@ -125,6 +125,7 @@ fun BottleGrid(
                     val haptic = LocalHapticFeedback.current
                     val currentSlot by rememberUpdatedState(slot)
                     val swap by rememberUpdatedState(onSwap)
+                    val pickNow by rememberUpdatedState(onPick)
                     // 0 is standing on the carton, 1 is lifted.
                     val raise = remember { Animatable(0f) }
                     val picked = selected == slot
@@ -174,8 +175,13 @@ fun BottleGrid(
                             .clip(RoundedCornerShape(13.dp))
                             .background(if (frozen) Color(0x993B7C99) else Color.Transparent)
                             .pointerInput(enabled, frozen, reach) {
+                                // A finger that wobbles past the touch slop starts a drag and cancels the tap.
+                                // Movement below this distance is still a tap.
+                                var travel = 0f
+                                val tapDistance = 16.dp.toPx()
                                 if (enabled && !frozen) detectDragGestures(
                                     onDragStart = {
+                                        travel = 0f
                                         dragging = true
                                         // Keep a lifted bottle under the finger instead of letting it drop.
                                         scope.launch {
@@ -186,6 +192,7 @@ fun BottleGrid(
                                     },
                                     onDrag = { change, amount ->
                                         change.consume()
+                                        travel += amount.getDistance()
                                         tilt = (amount.x * 1.2f).coerceIn(-18f, 18f)
                                         hover = latestSpots.indices.minByOrNull { (latestSpots[it] - position.value).getDistance() } ?: -1
                                         scope.launch { position.snapTo(position.value + amount) }
@@ -196,7 +203,10 @@ fun BottleGrid(
                                         dragging = false
                                         hover = -1
                                         landed++
-                                        if (destination != currentSlot && abs(latestSpots[destination].x - here.x) < reach && abs(latestSpots[destination].y - here.y) < reach * 2) swap(currentSlot, destination)
+                                        if (travel < tapDistance) {
+                                            // It was a tap all along: the bottle springs back and gets selected.
+                                            pickNow(currentSlot)
+                                        } else if (destination != currentSlot && abs(latestSpots[destination].x - here.x) < reach && abs(latestSpots[destination].y - here.y) < reach * 2) swap(currentSlot, destination)
                                     },
                                     onDragCancel = { dragging = false; hover = -1 }
                                 )

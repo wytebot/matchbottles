@@ -6,17 +6,24 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
-/** Quiet looping tune that stops whenever the game leaves the screen. */
+/** Quiet looping tune. It plays only while [enabled] is true and the app is in front. */
 @Composable
 fun BackgroundMusic(activity: ComponentActivity, enabled: Boolean) {
-    DisposableEffect(activity, enabled) {
-        val player = if (enabled) MediaPlayer.create(activity, R.raw.music_loop)?.apply { isLooping = true; setVolume(0.25f, 0.25f) } else null
+    val player = remember(activity) {
+        MediaPlayer.create(activity, R.raw.music_loop)?.apply { isLooping = true; setVolume(0.25f, 0.25f) }
+    }
+    var resumed by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) player?.start()
-            if (event == Lifecycle.Event.ON_PAUSE) player?.pause()
+            if (event == Lifecycle.Event.ON_RESUME) resumed = true
+            if (event == Lifecycle.Event.ON_PAUSE) resumed = false
         }
-        // A newly added observer is caught up to the current state, which starts the music.
+        // A newly added observer is caught up to the current state, so this also picks up a resumed activity.
         activity.lifecycle.addObserver(observer)
         onDispose { activity.lifecycle.removeObserver(observer); player?.release() }
+    }
+    DisposableEffect(player, enabled && resumed) {
+        if (enabled && resumed) player?.start() else player?.pause()
+        onDispose { }
     }
 }

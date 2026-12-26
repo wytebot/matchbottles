@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import kotlin.random.Random
 
 enum class BottleType(val label: String) { DRINKS("World drinks"), COLORS("Color bottles") }
 
@@ -151,23 +152,24 @@ private fun distance(a: Long, b: Long): Int {
 }
 
 /** A fresh mix for one round. Colors in the same round are kept easy to tell apart. */
-fun pickPalette(type: BottleType, count: Int): List<Int> {
+fun pickPalette(type: BottleType, count: Int, seed: Int = Random.nextInt()): List<Int> {
+    val random = Random(seed)
     // Brand and colour both differ within a round, so no two cans look alike.
-    if (type == BottleType.DRINKS) return spread(drinks.size, count) { a, b -> drinks[a].brand != drinks[b].brand && distance(drinks[a].color, drinks[b].color) > 12_000 }
-    return spread(colors.size, count) { a, b -> distance(colors[a].value, colors[b].value) > 30_000 }
+    if (type == BottleType.DRINKS) return spread(drinks.size, count, random) { a, b -> drinks[a].brand != drinks[b].brand && distance(drinks[a].color, drinks[b].color) > 12_000 }
+    return spread(colors.size, count, random) { a, b -> distance(colors[a].value, colors[b].value) > 30_000 }
 }
 
 /** Picks [count] random items that all differ from each other, retrying if a draw runs short. */
-private fun spread(size: Int, count: Int, differs: (Int, Int) -> Boolean): List<Int> {
+private fun spread(size: Int, count: Int, random: Random, differs: (Int, Int) -> Boolean): List<Int> {
     var best = emptyList<Int>()
     repeat(50) {
-        val order = (0 until size).shuffled()
+        val order = (0 until size).shuffled(random)
         val chosen = mutableListOf<Int>()
         order.forEach { i -> if (chosen.size < count && chosen.all { differs(i, it) }) chosen.add(i) }
         if (chosen.size == count) return chosen
         if (chosen.size > best.size) best = chosen
     }
-    return best + (0 until size).filter { it !in best }.shuffled().take(count - best.size)
+    return best + (0 until size).filter { it !in best }.shuffled(random).take(count - best.size)
 }
 
 @Composable

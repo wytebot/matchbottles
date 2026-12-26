@@ -22,7 +22,7 @@ private val scenes = listOf(
 fun Backdrop(level: Int, modifier: Modifier = Modifier) {
     val kind = ((level - 1) / 10).mod(scenes.size)
     val scene = scenes[kind]
-    val rise by rememberInfiniteTransition(label = "bubbles").animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "rise")
+    val rise = if (LocalReduceMotion.current) 0f else rememberInfiniteTransition(label = "bubbles").animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "rise").value
     Canvas(modifier) {
         val w = size.width
         val h = size.height
