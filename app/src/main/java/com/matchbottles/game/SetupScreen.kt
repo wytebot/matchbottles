@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,11 +47,10 @@ private fun Modifier.setupBackground() = background(
 @Composable
 internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty: Difficulty, bottleType: BottleType, multiplayer: Boolean, onDifficulty: (Difficulty) -> Unit, onBottles: (BottleType) -> Unit, onMultiplayer: (Boolean) -> Unit, onStart: () -> Unit, onLevels: () -> Unit, onSettings: () -> Unit) {
     Box(Modifier.fillMaxSize().setupBackground()) {
-        // One slow loop drives all the water: swells sway, bubbles rise and fade in and out.
-        val drift = if (LocalReduceMotion.current) 0f else rememberInfiniteTransition(label = "water").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart), label = "drift"
-        ).value
+        // One loop drives all the water: swells sway, bubbles rise and fade in and out.
+        val water = rememberLoop(11000)
         Canvas(Modifier.fillMaxSize()) {
+            val drift = water.value
             val w = size.width
             val h = size.height
             val phase = drift * 2f * PI.toFloat()
@@ -62,19 +63,19 @@ internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty:
                 val frac = ((y - drift) % 1f + 1f) % 1f
                 val fade = sin(frac * PI.toFloat())
                 val sway = 0.012f * sin(phase * 2f + i)
-                drawCircle(Color(0x7FD8FF).copy(alpha = 0.27f * fade), (4 + i % 3 * 3).dp.toPx(), Offset(w * (x + sway), h * frac))
+                drawCircle(Color(0x7FD8FF).copy(alpha = 0.45f * fade), (4 + i % 3 * 3).dp.toPx(), Offset(w * (x + sway), h * frac))
             }
         }
         Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Header(unlocked, bestMoves, onSettings)
-            Section("PLAYERS", Icons.Default.Person) {
+            Section("PLAYERS", Icons.Default.Person, 60) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Option("Single player", Icons.Default.Person, null, !multiplayer, Orange) { onMultiplayer(false) }
                     Option("Friends", Icons.Default.Groups, null, multiplayer, Orange) { onMultiplayer(true) }
                 }
                 if (multiplayer) Text("Race a friend over Wi-Fi or a hotspot", color = Sky, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
-            Section("DIFFICULTY", Icons.Default.BarChart) {
+            Section("DIFFICULTY", Icons.Default.BarChart, 140) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Difficulty.values().forEach { d ->
                         val emoji = when (d) { Difficulty.EASY -> "🙂"; Difficulty.MEDIUM -> "⚡"; Difficulty.HARD -> "🔥" }
@@ -83,14 +84,21 @@ internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty:
                 }
                 Text("💡  ${difficulty.hint}", color = Sky, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
             }
-            Section("BOTTLES", Icons.Default.LocalDrink) {
+            Section("BOTTLES", Icons.Default.LocalDrink, 220) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BottleType.values().forEach { t ->
                         Option(t.label, null, if (t == BottleType.DRINKS) "🌍" else "🌈", t == bottleType, Orange) { onBottles(t) }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    remember(bottleType) { pickPalette(bottleType, 5) }.forEach { Bottle(it, bottleType) }
+                    val bob = rememberLoop(2200)
+                    remember(bottleType) { pickPalette(bottleType, 5) }.forEachIndexed { i, id ->
+                        Box(Modifier.graphicsLayer {
+                            val wave = wave(bob.value, i * 0.16f)
+                            translationY = -5.dp.toPx() * wave
+                            rotationZ = 6f * wave
+                        }) { Bottle(id, bottleType) }
+                    }
                 }
             }
             PlayButton(if (multiplayer) "RACE A FRIEND" else "PLAY LEVEL $unlocked", onStart)
@@ -109,16 +117,24 @@ internal fun HomeScreen(unlocked: Int, bestMoves: Int, pro: Boolean, difficulty:
 
 @Composable
 private fun Header(level: Int, bestMoves: Int, onSettings: () -> Unit) {
+    val breathe = rememberLoop(3200)
+    val spin = rememberLoop(9000)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.home_title), "Match Bottles", contentScale = ContentScale.Fit, modifier = Modifier.weight(1f))
+        Image(painterResource(R.drawable.home_title), "Match Bottles", contentScale = ContentScale.Fit, modifier = Modifier.weight(1f).graphicsLayer {
+            val scale = 1f + 0.035f * wave(breathe.value)
+            scaleX = scale; scaleY = scale
+        })
         Box(Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).background(Navy).border(2.dp, Edge, CircleShape).clickable(role = Role.Button, onClick = onSettings), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Settings, "Settings and sound", tint = Gold, modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Settings, "Settings and sound", tint = Gold, modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = spin.value * 360f })
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         Stat("CURRENT LEVEL", level.toString(), Icons.Default.Star, Gold, Modifier.weight(1f))
         Stat("BEST MOVES", if (bestMoves == 0) "—" else bestMoves.toString(), Icons.Default.EmojiEvents, Color.White, Modifier.weight(1f))
-        Image(painterResource(R.drawable.home_bottles), null, contentScale = ContentScale.Fit, modifier = Modifier.weight(1.1f))
+        Image(painterResource(R.drawable.home_bottles), null, contentScale = ContentScale.Fit, modifier = Modifier.weight(1.1f).graphicsLayer {
+            rotationZ = 3.5f * wave(breathe.value, 0.25f)
+            translationY = -3.dp.toPx() * wave(breathe.value)
+        })
     }
 }
 
@@ -133,9 +149,9 @@ private fun Stat(label: String, value: String, icon: ImageVector, valueColor: Co
 }
 
 @Composable
-private fun Section(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, icon: ImageVector, delay: Int, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(shape).background(Glass).border(1.5.dp, Edge, shape).padding(10.dp)) {
+    Column(Modifier.fillMaxWidth().popIn(delay).padding(bottom = 9.dp).clip(shape).background(Glass).border(1.5.dp, Edge, shape).padding(10.dp)) {
         Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Gold, modifier = Modifier.size(18.dp))
             Text(title, color = Gold, fontWeight = FontWeight.Black, fontSize = 13.sp, modifier = Modifier.padding(start = 7.dp))
@@ -170,11 +186,31 @@ private fun PlayButton(text: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
     val height: Dp = 60.dp
-    Box(Modifier.fillMaxWidth().height(height + 5.dp).pressScale(source).clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)) {
+    val pulse = rememberLoop(1400)
+    val shine = rememberLoop(2600)
+    Box(Modifier.fillMaxWidth().height(height + 5.dp).graphicsLayer {
+        val scale = 1f + 0.025f * wave(pulse.value)
+        scaleX = scale; scaleY = scale
+    }.pressScale(source).clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(height).offset(y = 5.dp).background(Color(0xFFB94F08), shape))
-        Row(Modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(listOf(Color(0xFFFFCC45), Orange)), shape), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(height).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFFFFCC45), Orange))).drawWithContent {
+            drawContent()
+            // The streak crosses, then waits out the rest of the loop off screen. At rest it sits off screen too.
+            val x = -size.width * 0.3f + shine.value * size.width * 2.2f
+            val band = size.width * 0.18f
+            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x80FFFFFF), Color.Transparent), Offset(x - band, 0f), Offset(x + band, size.height)))
+        }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(34.dp).background(Navy, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Default.PlayArrow, null, tint = Color.White) }
             Text(text, color = Navy, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         }
     }
 }
+
+/** A value that runs from 0 to 1 again and again. It stays at -1 when reduced motion is on. */
+@Composable
+private fun rememberLoop(millis: Int): State<Float> =
+    if (LocalReduceMotion.current) remember { mutableFloatStateOf(-1f) }
+    else rememberInfiniteTransition(label = "setup").animateFloat(0f, 1f, infiniteRepeatable(tween(millis, easing = LinearEasing)), label = "loop")
+
+/** A smooth swing between -1 and 1 for a loop position. */
+private fun wave(t: Float, shift: Float = 0f): Float = if (t < 0f) 0f else sin((t + shift) * 2f * PI.toFloat())
