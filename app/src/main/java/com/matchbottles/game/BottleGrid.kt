@@ -151,13 +151,19 @@ fun BottleGrid(
                             raise.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 400f))
                         }
                     }
+                    var passing by remember { mutableStateOf(false) }
                     LaunchedEffect(home, picked, dragging) {
+                        passing = false
                         if (dragging) return@LaunchedEffect
                         if (abs(position.value.x - home.x) > reach / 2) {
-                            // Swapping: up, across, then down.
-                            raise.animateTo(1f, tween(130))
+                            // The two bottles take different paths so neither hides the other:
+                            // the one heading right goes over, the one heading left dips underneath.
+                            val over = home.x > position.value.x
+                            passing = over
+                            raise.animateTo(if (over) 1f else -1f, tween(130))
                             position.animateTo(home, tween(300, easing = FastOutSlowInEasing))
                             raise.animateTo(0f, tween(120))
+                            passing = false
                             landed++
                         } else {
                             position.animateTo(home, spring(dampingRatio = 0.7f, stiffness = 380f))
@@ -168,7 +174,7 @@ fun BottleGrid(
                     Box(
                         Modifier
                             .offset { IntOffset(position.value.x.roundToInt(), (position.value.y - raise.value * raisePx).roundToInt()) }
-                            .zIndex(if (dragging) 2f else if (picked) 1f else 0f)
+                            .zIndex(if (dragging) 3f else if (passing) 2f else if (picked) 1f else 0f)
                             .size(width, height)
                             .popIn(slot * 35)
                             .graphicsLayer { rotationZ = lean; scaleX = lift * (1f + 0.12f * squash.value); scaleY = lift * (1f - 0.12f * squash.value); shadowElevation = if (dragging) 24f else 0f }

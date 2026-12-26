@@ -9,7 +9,6 @@ import android.os.Vibrator
 import android.os.VibrationEffect
 import android.os.Build
 import android.os.VibratorManager
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -48,7 +47,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,29 +67,10 @@ private val Red = Color(0xFFEF6964)
 private val Yellow = Color(0xFFFFD43B)
 
 class MainActivity : ComponentActivity() {
-    private var tts: TextToSpeech? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Google's engine usually sounds most natural. Android falls back to the phone's default without it.
-        tts = TextToSpeech(this, { status -> if (status == TextToSpeech.SUCCESS) chooseVoice() }, "com.google.android.tts")
-        setContent { MatchBottlesApp(onSpeak = { speak(it) }) }
+        setContent { MatchBottlesApp() }
     }
-    /** Picks the best installed offline voice for the game's English lines. */
-    private fun chooseVoice() {
-        val engine = tts ?: return
-        val locale = Locale.getDefault().takeIf { it.language == "en" } ?: Locale.US
-        engine.language = locale
-        runCatching {
-            engine.voices
-                .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
-                .maxWithOrNull(compareBy({ it.name.contains("male", ignoreCase = true) && !it.name.contains("female", ignoreCase = true) }, { it.locale.country == locale.country }, { it.quality }, { -it.latency }))
-                ?.let { engine.voice = it }
-        }
-        engine.setSpeechRate(0.92f)
-        engine.setPitch(0.72f)
-    }
-    private fun speak(message: String) { tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "crate_${System.nanoTime()}") }
-    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
 }
 
 private enum class Page { SPLASH, HOME, LEVELS, SETTINGS, HOWTO, GAME, ROOMS, CREATE, JOIN, LOBBY, RESULTS }
@@ -120,7 +99,7 @@ private fun shuffledStart(target: List<Int>, seed: Long): List<Int> =
     target.shuffled(Random(seed)).let { if (it == target) it.reversed() else it }
 
 @Composable
-private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
+private fun MatchBottlesApp() {
     val context = LocalContext.current
     val prefs = remember { SaveStore(context.applicationContext) }
     val auth = remember { GoogleAuth(context as Activity) }
@@ -150,8 +129,7 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
     // Star counts are read once per change of the completed set, not once per level tile per frame.
     val starCounts = remember(completed) { completed.associateWith { prefs.getInt("stars_$it", 0) } }
     var bestMoves by remember { mutableIntStateOf(prefs.getInt("best_moves", 0)) }
-    var voice by remember { mutableStateOf(prefs.getBoolean("voice", true)) }
-    var music by remember { mutableStateOf(prefs.getBoolean("music", true)) }
+    var music by remember { mutableStateOf(prefs.getBoolean("music_on", true)) }
     BackgroundMusic(context as ComponentActivity, music && page != Page.SPLASH)
     var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
@@ -224,7 +202,6 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
     val correct = arrangement.indices.count { arrangement[it] == target.getOrNull(it) }
     val haptic = LocalHapticFeedback.current
 
-    fun say(message: String) { if (voice) onSpeak(message) }
     val sounds = remember { SoundManager(context.applicationContext) }
     DisposableEffect(Unit) { onDispose { sounds.release() } }
     fun play(sfx: Sfx, rate: Float = 1f) { if (sound) sounds.play(sfx, rate) }
@@ -256,11 +233,11 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
         carton = 0; earlierMoves = 0; cracked = emptyList()
         loadCarton()
         started = true; feedback = "Find the hidden arrangement"
-        if (multiplayer) { say(Commentary.start(level)); tick() } else showIntro = true
+        if (multiplayer) tick() else showIntro = true
     }
     fun endIntro() {
         if (!showIntro) return
-        showIntro = false; say(listOfNotNull(Commentary.chapter(level), Commentary.start(level)).joinToString(" ")); tick()
+        showIntro = false; tick()
     }
     fun startMatch() { player = 1; firstScore = null; matchResult = null; showHandoff = false; startRound() }
     // ---- Race rooms ----
@@ -465,7 +442,7 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
             if (Challenge.TREMOR in challenges && elapsed % TREMOR_EVERY == 0) tremor()
             if (timerEnabled && elapsed >= spec.seconds * cartons) {
                 started = false; timedOut = true; selected = -1
-                feedback = "Time is up"; say(Commentary.timeUp(level))
+                feedback = "Time is up"
                 endTurn(Score(false, correct, moves, elapsed))
             }
         }
@@ -546,13 +523,11 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
             if (now > correct) play(Sfx.MATCH, 0.9f + 0.5f * now / list.size) else play(Sfx.PLACE, if (now < correct) 0.75f else 1f)
             if (now == list.size) play(Sfx.WIN)
             vibrate()
-            if (shifted) say(Commentary.sneaky(level, moves))
             if (now == list.size && carton + 1 < cartons) {
                 advancing = true
-                feedback = "Carton ${carton + 1} of $cartons cracked!"; say(Commentary.cartonDone(level, carton))
+                feedback = "Carton ${carton + 1} of $cartons cracked!"
             } else if (now == list.size) {
                 started = false; finished = true; feedback = "Perfect arrangement!"
-                say(Commentary.levelDone(level))
                 if (!multiplayer) {
                     completed = completed + level
                     // Keep the best star result for each level.
@@ -568,7 +543,7 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
                 }
                 endTurn(Score(true, now, earlierMoves + moves, elapsed))
             } else if (limit > 0 && moves >= limit) {
-                started = false; timedOut = true; feedback = "Out of moves"; say(Commentary.outOfMoves(level))
+                started = false; timedOut = true; feedback = "Out of moves"
             } else {
                 feedback = if (shifted) "Sneaky! Two bottles traded places · $now correct" else "$now correct · ${list.size - now} to fix"
             }
@@ -595,7 +570,7 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
                         onMultiplayer = { multiplayer = it; prefs.putBoolean("multiplayer", it) },
                         onStart = { if (multiplayer) page = Page.ROOMS else { level = unlocked; startMatch() } }, onLevels = { page = Page.LEVELS }, onSettings = { page = Page.SETTINGS })
                     Page.LEVELS -> LevelsScreen(unlocked, completed, stars = { starCounts[it] ?: 0 }, onBack = { page = Page.HOME }, onSelect = { level = it; multiplayer = false; startMatch() })
-                    Page.SETTINGS -> SettingsScreen(music, onMusic = { music = it; prefs.putBoolean("music", it) }, voice = voice, sound = sound, haptics = haptics, timer = timerEnabled, pro = pro, onBack = { page = Page.HOME }, onVoice = { voice = it; prefs.putBoolean("voice", it) }, onSound = { sound = it; prefs.putBoolean("sound", it) }, onHaptics = { haptics = it; prefs.putBoolean("haptics", it) }, onTimer = { timerEnabled = it; prefs.putBoolean("timer", it) }, onPro = { billing.buy() }, onRestore = { billing.restore(announce = true) },
+                    Page.SETTINGS -> SettingsScreen(music, onMusic = { music = it; prefs.putBoolean("music_on", it) }, sound = sound, haptics = haptics, timer = timerEnabled, pro = pro, onBack = { page = Page.HOME }, onSound = { sound = it; prefs.putBoolean("sound", it) }, onHaptics = { haptics = it; prefs.putBoolean("haptics", it) }, onTimer = { timerEnabled = it; prefs.putBoolean("timer", it) }, onPro = { billing.buy() }, onRestore = { billing.restore(announce = true) },
                         account = account, signingIn = signingIn,
                         onSignIn = {
                             if (!signingIn) scope.launch {
@@ -779,7 +754,7 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
         1f, 1.08f, infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulseScale"
     ).value
 
-@Composable private fun SettingsScreen(music: Boolean, onMusic: (Boolean) -> Unit, voice: Boolean, sound: Boolean, haptics: Boolean, timer: Boolean, pro: Boolean, onBack: () -> Unit, onVoice: (Boolean) -> Unit, onSound: (Boolean) -> Unit, onHaptics: (Boolean) -> Unit, onTimer: (Boolean) -> Unit, onPro: () -> Unit, onRestore: () -> Unit, account: String?, signingIn: Boolean, onSignIn: () -> Unit, onSignOut: () -> Unit, onHowTo: () -> Unit, reduceMotion: Boolean = false, onReduceMotion: (Boolean) -> Unit = {}) {
+@Composable private fun SettingsScreen(music: Boolean, onMusic: (Boolean) -> Unit, sound: Boolean, haptics: Boolean, timer: Boolean, pro: Boolean, onBack: () -> Unit, onSound: (Boolean) -> Unit, onHaptics: (Boolean) -> Unit, onTimer: (Boolean) -> Unit, onPro: () -> Unit, onRestore: () -> Unit, account: String?, signingIn: Boolean, onSignIn: () -> Unit, onSignOut: () -> Unit, onHowTo: () -> Unit, reduceMotion: Boolean = false, onReduceMotion: (Boolean) -> Unit = {}) {
     ScreenFrame("SETTINGS", onBack) {
       Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Text("ACCOUNT", color = Orange, fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -793,7 +768,6 @@ private fun MatchBottlesApp(onSpeak: (String) -> Unit) {
         HorizontalDivider(color = Color.White.copy(.1f))
         Spacer(Modifier.height(8.dp)); Text("AUDIO & FEEDBACK", color = Orange, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         SettingSwitch("Music", "Gentle background tune", music, onMusic)
-        SettingSwitch("Voice commentary", "Spoken hints and celebrations", voice, onVoice)
         SettingSwitch("Sound effects", "Tap and success feedback", sound, onSound)
         SettingSwitch("Haptic feedback", "Small vibration on actions", haptics, onHaptics)
         SettingSwitch("Reduced motion", "Fewer animations for smoother play on older phones", reduceMotion, onReduceMotion)
