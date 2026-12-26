@@ -216,7 +216,7 @@ fun BottleGrid(
             // The sneaky swap's arc, between the two bottles that traded places.
             val pair = swirl
             if (pair != null && pair.first in spots.indices && pair.second in spots.indices) {
-                val half = Offset(width.toPx() / 2f, height.toPx() / 2f)
+                val half = with(density) { Offset((width / 2).toPx(), (height / 2).toPx()) }
                 SneakyArc(spots[pair.first] + half, spots[pair.second] + half, swirlTick, Modifier.fillMaxSize())
             }
         }
